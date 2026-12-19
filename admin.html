@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة الأدمن</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; min-height: 100vh; background: #0f172a; color: #f8fafc; padding: 24px; }
+    .card {
+      max-width: 980px; margin: 0 auto; background: #1e293b; border: 1px solid #334155;
+      border-radius: 16px; padding: 24px;
+    }
+    .gate { max-width: 400px; margin: 70px auto; }
+    h1 { margin: 0 0 12px; font-size: 1.4rem; }
+    .field { margin-bottom: 12px; }
+    label { display: block; margin-bottom: 6px; color: #cbd5e1; font-size: 0.9rem; }
+    input {
+      width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid #334155;
+      background: #0f172a; color: #f8fafc;
+    }
+    button {
+      padding: 10px 14px; border: 0; border-radius: 10px; font-weight: 700; cursor: pointer;
+    }
+    .btn-primary { width: 100%; background: #6366f1; color: #fff; }
+    .btn-muted { background: #334155; color: #fff; }
+    .btn-danger { background: #ef4444; color: #fff; }
+    .btn-copy { padding: 6px 10px; font-size: 0.8rem; background: #0f172a; color: #e2e8f0; border: 1px solid #475569; margin-right: 8px; }
+    .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .table-wrap { overflow-x: auto; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 11px; border-bottom: 1px solid #334155; text-align: right; white-space: nowrap; }
+    th { background: #0f172a; color: #cbd5e1; }
+    .pass-cell { font-family: monospace; color: #fde68a; }
+    .err { color: #fca5a5; margin-top: 10px; font-size: 0.9rem; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div id="gateView" class="card gate">
+    <h1>دخول الأدمن</h1>
+    <form id="gateForm">
+      <div class="field">
+        <label for="pinInput">رمز الدخول (الافتراضي للتجربة: 1234)</label>
+        <input id="pinInput" type="password" required placeholder="أدخل الرمز" />
+      </div>
+      <button class="btn-primary" type="submit">فتح السجل</button>
+    </form>
+    <div id="gateErr" class="err hidden">الرمز غير صحيح.</div>
+  </div>
+
+  <div id="panelView" class="card hidden">
+    <div class="top">
+      <h1>البيانات المسجلة</h1>
+      <div class="actions">
+        <button id="refreshBtn" class="btn-muted" type="button">تحديث</button>
+        <button id="exportBtn" class="btn-muted" type="button">تصدير CSV</button>
+        <button id="clearBtn" class="btn-danger" type="button">مسح الكل</button>
+        <button id="lockBtn" class="btn-muted" type="button">قفل</button>
+      </div>
+    </div>
+    <input id="searchBox" type="search" placeholder="بحث بالاسم أو البريد أو كلمة المرور..." />
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>#</th><th>الاسم</th><th>البريد</th><th>كلمة المرور</th><th>الوقت</th></tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "site_login_records_v1";
+    const ADMIN_PIN = "1234";
+
+    const gateView = document.getElementById("gateView");
+    const panelView = document.getElementById("panelView");
+    const gateErr = document.getElementById("gateErr");
+    const tbody = document.getElementById("tbody");
+    const searchBox = document.getElementById("searchBox");
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, (m) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    function getRows() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch { return []; }
+    }
+
+    function render() {
+      const q = searchBox.value.trim().toLowerCase();
+      const rows = getRows().filter((r) =>
+        (r.name || "").toLowerCase().includes(q) ||
+        (r.email || "").toLowerCase().includes(q) ||
+        (r.password || "").toLowerCase().includes(q)
+      );
+      tbody.innerHTML = rows.length
+        ? rows.map((r, i) => {
+            const pw = r.password ?? "";
+            return `<tr>
+              <td>${i + 1}</td>
+              <td>${escapeHtml(r.name)}</td>
+              <td>${escapeHtml(r.email)}</td>
+              <td class="pass-cell">${escapeHtml(pw || "-")} <button class="btn-copy" type="button" data-pw="${escapeHtml(pw)}">نسخ</button></td>
+              <td>${escapeHtml(r.timeText)}</td>
+            </tr>`;
+          }).join("")
+        : `<tr><td colspan="5">لا توجد بيانات بعد. تأكد أنك سجلت من index.html في نفس المتصفح.</td></tr>`;
+    }
+
+    tbody.addEventListener("click", (e) => {
+      const btn = e.target.closest(".btn-copy");
+      if (!btn) return;
+      const pw = btn.getAttribute("data-pw") || "";
+      navigator.clipboard?.writeText(pw);
+      const old = btn.textContent;
+      btn.textContent = "تم";
+      setTimeout(() => { btn.textContent = old; }, 1200);
+    });
+
+    document.getElementById("gateForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (document.getElementById("pinInput").value === ADMIN_PIN) {
+        gateErr.classList.add("hidden");
+        gateView.classList.add("hidden");
+        panelView.classList.remove("hidden");
+        render();
+      } else {
+        gateErr.classList.remove("hidden");
+      }
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", render);
+    window.addEventListener("storage", (e) => {
+      if (e.key === STORAGE_KEY && !panelView.classList.contains("hidden")) render();
+    });
+
+    document.getElementById("lockBtn").addEventListener("click", () => {
+      document.getElementById("gateForm").reset();
+      panelView.classList.add("hidden");
+      gateView.classList.remove("hidden");
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY);
+      render();
+    });
+
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      const rows = getRows();
+      const csv = ["name,email,password,time", ...rows.map((r) => `"${(r.name||"").replace(/"/g,'""')}","${(r.email||"").replace(/"/g,'""')}","${(r.password||"").replace(/"/g,'""')}","${(r.timeText||"").replace(/"/g,'""')}"`)].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "logins.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    searchBox.addEventListener("input", render);
+  </script>
+</body>
+</html>
